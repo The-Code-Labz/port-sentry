@@ -1,0 +1,16 @@
+{
+  "name": "port-sentry",
+  "version": "1.0.0",
+  "description": "Real-time Linux port monitor — see every listening port, what process owns it, and kill it from the browser.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["ports", "netstat", "monitoring", "linux", "process", "kill", "realtime"],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}

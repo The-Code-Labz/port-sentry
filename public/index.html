@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Port Sentry</title>
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #131a26; --panel2: #1a2333; --border: #26324a;
+    --text: #e6edf7; --muted: #8b9bb5; --accent: #4f9cff; --green: #2ecc71;
+    --amber: #f5a623; --red: #ff5a5a; --chip: #1f2a3d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 14px;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 16px 22px;
+    background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; }
+  .logo { font-size: 22px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); display: inline-block; }
+  .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+  .status { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .spacer { flex: 1; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding: 18px 22px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .card .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+  .card .value { font-size: 24px; font-weight: 600; margin-top: 4px; }
+  .card .value small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .toolbar { display: flex; gap: 10px; align-items: center; padding: 0 22px 14px; flex-wrap: wrap; }
+  input[type="text"] {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    padding: 9px 12px; border-radius: 8px; width: 260px; outline: none; font-size: 13px;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+  select {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    padding: 9px 10px; border-radius: 8px; outline: none; font-size: 13px;
+  }
+  .count { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .table-wrap { padding: 0 22px 40px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+    letter-spacing: .5px; padding: 10px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0;
+    background: var(--bg); cursor: pointer; user-select: none;
+  }
+  th:hover { color: var(--text); }
+  td { padding: 10px 12px; border-bottom: 1px solid rgba(38,50,74,.5); vertical-align: middle; }
+  tr:hover td { background: rgba(79,156,255,.05); }
+  .port { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .chip {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px;
+    background: var(--chip); border: 1px solid var(--border); color: var(--muted);
+  }
+  .chip.tcp { color: #7ec8ff; } .chip.udp { color: #f5c07a; }
+  .chip.listen { color: var(--green); border-color: rgba(46,204,113,.4); }
+  .cmd { color: var(--muted); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pid { font-variant-numeric: tabular-nums; color: var(--text); }
+  .btn-kill {
+    background: transparent; border: 1px solid var(--red); color: var(--red);
+    padding: 5px 12px; border-radius: 7px; cursor: pointer; font-size: 12px; font-weight: 600; transition: .15s;
+  }
+  .btn-kill:hover { background: var(--red); color: #fff; }
+  .btn-kill:disabled { opacity: .3; cursor: not-allowed; border-color: var(--muted); color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 50px; }
+  .toast {
+    position: fixed; bottom: 24px; right: 24px; background: var(--panel2); border: 1px solid var(--border);
+    padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 13px;
+    opacity: 0; transform: translateY(10px); transition: .25s; z-index: 100; max-width: 320px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.ok { border-color: var(--green); } .toast.err { border-color: var(--red); }
+  /* modal */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 200; }
+  .overlay.show { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 24px; width: 380px; }
+  .modal h3 { margin: 0 0 8px; }
+  .modal p { color: var(--muted); font-size: 13px; margin: 0 0 18px; line-height: 1.5; }
+  .modal code { background: var(--panel2); padding: 2px 6px; border-radius: 5px; color: var(--text); }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+  .modal .sig { margin-bottom: 16px; }
+  .btn { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; font-size: 13px; background: var(--panel2); color: var(--text); }
+  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">🛡️</span>
+  <h1>Port Sentry</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">connecting…</span></div>
+  <div class="spacer"></div>
+  <div class="status" id="hostInfo"></div>
+</header>
+
+<div class="cards" id="cards"></div>
+
+<div class="toolbar">
+  <input type="text" id="search" placeholder="Filter by port, process, PID, user…" />
+  <select id="protoFilter">
+    <option value="">All protocols</option>
+    <option value="tcp">TCP</option>
+    <option value="udp">UDP</option>
+  </select>
+  <select id="stateFilter">
+    <option value="">All states</option>
+    <option value="LISTEN">Listening only</option>
+  </select>
+  <span class="count" id="count"></span>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th data-sort="port">Port</th>
+        <th data-sort="protocol">Proto</th>
+        <th data-sort="state">State</th>
+        <th data-sort="address">Address</th>
+        <th data-sort="command">Process</th>
+        <th data-sort="pid">PID</th>
+        <th data-sort="user">User</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="empty" style="display:none">No ports match your filter.</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3>Kill process?</h3>
+    <p id="modalText"></p>
+    <div class="sig">
+      <label style="color:var(--muted);font-size:12px;">Signal:&nbsp;</label>
+      <select id="modalSignal">
+        <option value="SIGTERM">SIGTERM (graceful)</option>
+        <option value="SIGKILL">SIGKILL (force)</option>
+        <option value="SIGINT">SIGINT</option>
+        <option value="SIGHUP">SIGHUP</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="cancelBtn">Cancel</button>
+      <button class="btn danger" id="confirmBtn">Kill</button>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+  let latest = { summary: {}, ports: [] };
+  let sortKey = 'port', sortDir = 1;
+  let pendingKill = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  socket.on('connect', () => { $('dot').classList.add('live'); $('statusText').textContent = 'live'; });
+  socket.on('disconnect', () => { $('dot').classList.remove('live'); $('statusText').textContent = 'disconnected'; });
+  socket.on('ports', (data) => { latest = data; render(); });
+
+  function toast(msg, kind) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast show ' + (kind || '');
+    setTimeout(() => { t.className = 'toast ' + (kind || ''); }, 3200);
+  }
+
+  function renderCards(s) {
+    const cards = [
+      { label: 'Listening Ports', value: s.listeningPorts ?? '–' },
+      { label: 'Total Sockets', value: s.totalSockets ?? '–' },
+      { label: 'Processes', value: s.uniqueProcesses ?? '–' },
+      { label: 'TCP', value: s.tcp ?? '–' },
+      { label: 'UDP', value: s.udp ?? '–' },
+      { label: 'Kill', value: s.killEnabled ? 'Enabled' : 'Read-only' },
+    ];
+    $('cards').innerHTML = cards.map((c) =>
+      `<div class="card"><div class="label">${c.label}</div><div class="value">${c.value}</div></div>`
+    ).join('');
+    $('hostInfo').textContent = `${s.hostname || ''} · ${s.platform || ''}`;
+  }
+
+  function filtered() {
+    const q = $('search').value.trim().toLowerCase();
+    const proto = $('protoFilter').value;
+    const state = $('stateFilter').value;
+    let list = latest.ports.filter((p) => {
+      if (proto && !p.protocol.startsWith(proto)) return false;
+      if (state && !(p.state || '').toUpperCase().includes(state)) return false;
+      if (!q) return true;
+      return [p.port, p.command, p.processName, p.pid, p.user, p.address, p.cmdline]
+        .filter(Boolean).join(' ').toLowerCase().includes(q);
+    });
+    list.sort((a, b) => {
+      let av = a[sortKey], bv = b[sortKey];
+      if (av == null) av = ''; if (bv == null) bv = '';
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * sortDir;
+      return String(av).localeCompare(String(bv)) * sortDir;
+    });
+    return list;
+  }
+
+  function render() {
+    renderCards(latest.summary);
+    const list = filtered();
+    $('count').textContent = `${list.length} of ${latest.ports.length} sockets`;
+    const tbody = $('rows');
+    if (!list.length) { tbody.innerHTML = ''; $('empty').style.display = 'block'; return; }
+    $('empty').style.display = 'none';
+    tbody.innerHTML = list.map((p) => {
+      const proto = (p.protocol || '').startsWith('udp') ? 'udp' : 'tcp';
+      const isListen = (p.state || '').toUpperCase().includes('LISTEN');
+      const cmd = p.cmdline || p.command || p.processName || '—';
+      const killBtn = p.pid
+        ? `<button class="btn-kill" ${p.killable ? '' : 'disabled title="Protected"'} data-pid="${p.pid}" data-name="${(p.command||p.processName||'process').replace(/"/g,'')}" data-port="${p.port}">Kill</button>`
+        : '<span class="chip">no pid</span>';
+      return `<tr>
+        <td class="port">${p.port}</td>
+        <td><span class="chip ${proto}">${(p.protocol||'').toUpperCase()}</span></td>
+        <td><span class="chip ${isListen ? 'listen' : ''}">${p.state || '—'}</span></td>
+        <td>${p.address || '—'} <span class="chip">${p.family || ''}</span></td>
+        <td class="cmd" title="${(cmd).replace(/"/g,'&quot;')}">${p.command || p.processName || '—'}</td>
+        <td class="pid">${p.pid || '—'}</td>
+        <td>${p.user || (p.uid != null ? 'uid:'+p.uid : '—')}</td>
+        <td>${killBtn}</td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('.btn-kill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pendingKill = { pid: btn.dataset.pid, name: btn.dataset.name, port: btn.dataset.port };
+        $('modalText').innerHTML = `Kill <code>${pendingKill.name}</code> (PID <code>${pendingKill.pid}</code>) holding port <code>${pendingKill.port}</code>?`;
+        $('modalSignal').value = 'SIGTERM';
+        $('overlay').classList.add('show');
+      });
+    });
+  }
+
+  // Sorting
+  document.querySelectorAll('th[data-sort]').forEach((th) => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.sort;
+      if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = 1; }
+      render();
+    });
+  });
+
+  ['search', 'protoFilter', 'stateFilter'].forEach((id) => $(id).addEventListener('input', render));
+
+  // Kill modal
+  $('cancelBtn').addEventListener('click', () => { $('overlay').classList.remove('show'); pendingKill = null; });
+  $('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay') { $('overlay').classList.remove('show'); pendingKill = null; } });
+  $('confirmBtn').addEventListener('click', async () => {
+    if (!pendingKill) return;
+    const signal = $('modalSignal').value;
+    $('overlay').classList.remove('show');
+    try {
+      const res = await fetch('/api/kill', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pid: parseInt(pendingKill.pid, 10), signal }),
+      });
+      const data = await res.json();
+      if (res.ok) toast(`Sent ${signal} to PID ${pendingKill.pid}`, 'ok');
+      else toast(data.error || 'Kill failed', 'err');
+    } catch (e) { toast('Request failed: ' + e.message, 'err'); }
+    pendingKill = null;
+  });
+</script>
+</body>
+</html>

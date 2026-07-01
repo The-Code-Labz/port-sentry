@@ -1,0 +1,17 @@
+[Unit]
+Description=Port Sentry - real-time Linux port/process monitor
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/port-sentry
+Environment=PORT=9088
+Environment=ALLOW_KILL=true
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+# Needs to see all processes to attribute + kill them.
+User=root
+
+[Install]
+WantedBy=multi-user.target
